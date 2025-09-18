@@ -1,0 +1,42 @@
+import numpy as np
+import pandas as pd
+import yfinance as yf
+import matplotlib.pyplot as plt
+!pip install arch
+from arch import arch_model
+
+
+np.random.seed(42) #random values the optimiser starts with
+
+ticker = yf.Ticker('ORCL')
+
+#data = yf.download('NVDA', start = '2016-01-01', end = '2025-09-16')
+data = ticker.history(period = '10Y')
+#print(data.head())
+#print(data.columns)
+data['Return'] = np.log(data["Close"]).diff().dropna()
+
+model = arch_model(data['Return'].dropna(), vol = 'GARCH', p=1, q=1)
+res = model.fit(disp ='off', options = {'ftol': 1e-12, 'maxiter': 100000} ) #fit = MLE, ftol = function tolerance, maxiter = max iterations
+
+print(res.summary())
+
+forecast = res.forecast(horizon = 30)
+var = forecast.variance.iloc[-1] #forecasted variance, last row
+std = np.sqrt(var) #volatility
+#fv_30 = std.mean()*np.sqrt(252)
+print(std) #forecast of volatility in next 14 days
+print('FV:', std.iloc[0]) #forecast of volatility next day
+
+option = ticker.options
+expiry = option[0] #want first available expiry dates
+option_chain = ticker.option_chain(expiry) #option chain for the expiry date
+call = option_chain.calls
+
+spot = data['Close'].iloc[-1] #most recent spot price of underlying
+atm = call.iloc[(spot - call['strike']).abs().argmin()] #want call option to be atm, various reasons like high liquidity -> small spread and accurate price -> accurate IV
+iv = atm['impliedVolatility']
+print('IV:', iv)
+
+plt.plot(std.index, std, '-o')
+plt.show()
